@@ -4,6 +4,7 @@ import { ValidationError } from "./errors.js";
 export * from "./contracts.js";
 export * from "./date.js";
 export * from "./errors.js";
+export * from "./money.js";
 
 /**
  * Forces untrusted `unknown` input (including raw JSON strings) through a Zod schema,

@@ -320,6 +320,43 @@ describe("Gate 1: Import, Subpath & Naming Boundaries", () => {
       const appRequire = createRequire(path.join(appDir, "package.json"));
       expect(() => appRequire.resolve("@proffkit/db")).toThrow();
       expect(() => appRequire.resolve("@proffkit/channex-client")).toThrow();
+
+      const tsconfigRaw = fs.readFileSync(
+        path.join(appDir, "tsconfig.json"),
+        "utf8",
+      );
+      const tsconfig = JSON.parse(tsconfigRaw) as { extends?: string };
+      expect(tsconfig.extends).toBe("../../tsconfig.base.json");
+    }
+
+    // Prove apps/desktop's own TypeScript compiler rejects @proffkit/db and @proffkit/channex-client
+    const desktopDir = path.join(REPO_ROOT, "apps", "desktop");
+    const desktopProbeFile = path.join(
+      desktopDir,
+      "src",
+      "__boundary_probe__.ts",
+    );
+    try {
+      fs.writeFileSync(
+        desktopProbeFile,
+        'import { withTransaction } from "@proffkit/db";\nimport { createChannexConfig } from "@proffkit/channex-client";\nexport const boundaryProbe = [withTransaction, createChannexConfig];\n',
+        "utf8",
+      );
+      const tscResult = spawnSync(
+        "pnpm",
+        ["exec", "tsc", "-p", "tsconfig.json", "--noEmit"],
+        {
+          cwd: desktopDir,
+          encoding: "utf8",
+          shell: process.platform === "win32",
+        },
+      );
+      expect(tscResult.status).not.toBe(0);
+      const combinedTsc = `${tscResult.stdout ?? ""}\n${tscResult.stderr ?? ""}`;
+      expect(combinedTsc).toContain("@proffkit/db");
+      expect(combinedTsc).toContain("@proffkit/channex-client");
+    } finally {
+      fs.rmSync(desktopProbeFile, { force: true });
     }
 
     const mobileFiles = collectFilesRecursive(

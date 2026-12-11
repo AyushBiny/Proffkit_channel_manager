@@ -30,6 +30,9 @@
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$"]
     },
+    "//#verify:gates": {
+      "dependsOn": ["build", "typecheck", "test"]
+    },
     "clean": {
       "cache": false
     }
