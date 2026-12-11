@@ -1,5 +1,9 @@
 import { ValidationError } from "@proffkit/core";
 import { z } from "zod";
+import {
+  CHANNEX_ARI_TIMEOUT_MS,
+  CHANNEX_STANDARD_TIMEOUT_MS,
+} from "./constants.js";
 
 export const APP_ENVS = ["development", "staging", "production"] as const;
 export type AppEnv = (typeof APP_ENVS)[number];
@@ -16,6 +20,8 @@ export interface ChannexConfigInput {
   baseUrl: string;
   apiKey: string;
   defaultGroupId: string;
+  ariTimeoutMs?: number;
+  standardTimeoutMs?: number;
 }
 
 export interface ChannexConfig {
@@ -24,6 +30,8 @@ export interface ChannexConfig {
   readonly hostname: ChannexAllowedHostname;
   readonly apiKey: string;
   readonly defaultGroupId: string;
+  readonly ariTimeoutMs: number;
+  readonly standardTimeoutMs: number;
 }
 
 const ChannexConfigInputSchema = z.object({
@@ -34,12 +42,23 @@ const ChannexConfigInputSchema = z.object({
     .string()
     .trim()
     .uuid("PROFFKIT_DEFAULT_CHANNEX_GROUP_ID must be a valid UUID"),
+  ariTimeoutMs: z
+    .number()
+    .int("ariTimeoutMs must be a positive integer")
+    .positive("ariTimeoutMs must be a positive integer")
+    .default(CHANNEX_ARI_TIMEOUT_MS),
+  standardTimeoutMs: z
+    .number()
+    .int("standardTimeoutMs must be a positive integer")
+    .positive("standardTimeoutMs must be a positive integer")
+    .default(CHANNEX_STANDARD_TIMEOUT_MS),
 });
 
 /**
  * Validates Channex environment configuration with strict hostname equality.
  * - `APP_ENV === "production"` requires exact hostname `app.channex.io` over `https:`.
  * - `APP_ENV === "development"` or `"staging"` requires exact hostname `staging.channex.io` over `https:`.
+ * - Strips any trailing `/` and any trailing `/api/v1` from `baseUrl` so requests never double-prefix `/api/v1/api/v1/...`.
  */
 export function createChannexConfig(input: ChannexConfigInput): ChannexConfig {
   const parsed = ChannexConfigInputSchema.safeParse(input);
@@ -57,7 +76,14 @@ export function createChannexConfig(input: ChannexConfigInput): ChannexConfig {
     throw new ValidationError("Invalid Channex configuration", details);
   }
 
-  const { appEnv, baseUrl, apiKey, defaultGroupId } = parsed.data;
+  const {
+    appEnv,
+    baseUrl,
+    apiKey,
+    defaultGroupId,
+    ariTimeoutMs,
+    standardTimeoutMs,
+  } = parsed.data;
 
   let parsedUrl: URL;
   try {
@@ -95,7 +121,10 @@ export function createChannexConfig(input: ChannexConfigInput): ChannexConfig {
     });
   }
 
-  const normalizedPathname = parsedUrl.pathname.replace(/\/+$/, "");
+  const normalizedPathname = parsedUrl.pathname
+    .replace(/\/+$/, "")
+    .replace(/\/api\/v1$/i, "")
+    .replace(/\/+$/, "");
   const normalizedBaseUrl = `${parsedUrl.origin}${normalizedPathname}`;
 
   return {
@@ -104,5 +133,7 @@ export function createChannexConfig(input: ChannexConfigInput): ChannexConfig {
     hostname: expectedHostname,
     apiKey,
     defaultGroupId,
+    ariTimeoutMs,
+    standardTimeoutMs,
   };
 }

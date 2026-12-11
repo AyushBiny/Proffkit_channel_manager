@@ -1,6 +1,10 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { AppError, ValidationError } from "./errors.js";
 
+export * from "./security/ed25519.js";
+export * from "./security/encryption-vault.js";
+export * from "./security/password.js";
+
 /**
  * Node-only cryptographic helpers (`@proffkit/core/server`).
  * Never import or re-export this module from `@proffkit/core` root `"."`.
@@ -29,7 +33,8 @@ export function timingSafeEqualHex(leftHex: string, rightHex: string): boolean {
 }
 
 /**
- * Phase 1/02 placeholder contract for Ed25519 offline license verification.
+ * Legacy placeholder contract retained for backwards compatibility.
+ * Prefer `generateLicenseKeyPair`, `signOfflineLicense`, and `verifyOfflineLicense`.
  */
 export interface Ed25519VerificationRequest {
   payload: string | Uint8Array;
@@ -43,7 +48,7 @@ export function verifyEd25519LicenseStub(
   throw new AppError(
     501,
     "NOT_IMPLEMENTED",
-    "Ed25519 license verification is scheduled for Phase 1/02",
+    "Use verifyOfflineLicense from @proffkit/core/server",
   );
 }
 

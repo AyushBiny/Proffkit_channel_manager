@@ -1,86 +1,29 @@
 import { ValidationError } from "./errors.js";
 
-/**
- * Canonical Proffkit license lifecycle statuses (04/02 single source of truth).
- *
- * `DESK_ONLY_OWNED` represents a lifetime, no-expiry offline PMS entitlement
- * (desktop-only operation continues indefinitely with zero cloud subscription).
- */
-export const LICENSE_STATUSES = [
-  "TRIAL_7D",
-  "ACTIVE_YEAR1",
-  "ACTIVE_AMC",
-  "DESK_ONLY_OWNED",
-  "SUSPENDED",
-] as const;
-
-export type LicenseStatus = (typeof LICENSE_STATUSES)[number];
-
-export const LIFETIME_OFFLINE_LICENSE_STATUS = "DESK_ONLY_OWNED" as const;
-
-export interface LicensePolicyDescriptor {
-  readonly status: LicenseStatus;
-  readonly hasExpiry: boolean;
-  readonly offlinePmsAllowed: boolean;
-  readonly cloudChannelSyncAllowed: boolean;
-}
-
-export const LICENSE_POLICY_BY_STATUS: Record<
-  LicenseStatus,
-  LicensePolicyDescriptor
-> = {
-  TRIAL_7D: {
-    status: "TRIAL_7D",
-    hasExpiry: true,
-    offlinePmsAllowed: true,
-    cloudChannelSyncAllowed: true,
-  },
-  ACTIVE_YEAR1: {
-    status: "ACTIVE_YEAR1",
-    hasExpiry: true,
-    offlinePmsAllowed: true,
-    cloudChannelSyncAllowed: true,
-  },
-  ACTIVE_AMC: {
-    status: "ACTIVE_AMC",
-    hasExpiry: true,
-    offlinePmsAllowed: true,
-    cloudChannelSyncAllowed: true,
-  },
-  DESK_ONLY_OWNED: {
-    status: "DESK_ONLY_OWNED",
-    hasExpiry: false,
-    offlinePmsAllowed: true,
-    cloudChannelSyncAllowed: false,
-  },
-  SUSPENDED: {
-    status: "SUSPENDED",
-    hasExpiry: true,
-    offlinePmsAllowed: false,
-    cloudChannelSyncAllowed: false,
-  },
-};
-
-export function isLifetimeNoExpiryLicense(status: LicenseStatus): boolean {
-  return status === LIFETIME_OFFLINE_LICENSE_STATUS;
-}
-
-export const STAFF_ROLES = ["OWNER", "MANAGER", "RECEPTIONIST"] as const;
-export type StaffRole = (typeof STAFF_ROLES)[number];
-
-/**
- * Strictly 4-field authenticated tenant context propagated across API/services.
- */
-export interface TenantContext {
-  hotelId: string;
-  userId: string;
-  role: StaffRole;
-  sessionVersion: number;
-}
-
-export type DormGender = "MALE" | "FEMALE" | "MIXED" | null;
-
-export type ChannexRoomKind = "room" | "dorm";
+export {
+  STAFF_ROLES,
+  type StaffRole,
+  type TenantContext,
+} from "./auth/roles.js";
+export {
+  getHotelEntitlements,
+  getRoomTierPolicy,
+  type HotelEntitlements,
+  isLifetimeNoExpiryLicense,
+  LICENSE_POLICY_BY_STATUS,
+  LICENSE_STATUSES,
+  LIFETIME_OFFLINE_LICENSE_STATUS,
+  type LicensePolicyDescriptor,
+  type LicenseStatus,
+  type RoomTierId,
+  type RoomTierPolicy,
+} from "./entitlements.js";
+export {
+  CHANNEX_ROOM_KINDS,
+  type ChannexRoomKind,
+  DORM_GENDERS,
+  type DormGender,
+} from "./pms/dorm.js";
 
 /**
  * Strictly allowed hotel/hostel property types for Channex provisioning.

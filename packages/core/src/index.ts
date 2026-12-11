@@ -1,10 +1,13 @@
 import type { z } from "zod";
 import { ValidationError } from "./errors.js";
 
+export * from "./auth/roles.js";
 export * from "./contracts.js";
 export * from "./date.js";
+export * from "./entitlements.js";
 export * from "./errors.js";
 export * from "./money.js";
+export * from "./pms/dorm.js";
 
 /**
  * Forces untrusted `unknown` input (including raw JSON strings) through a Zod schema,

@@ -60,6 +60,7 @@ export type HotelIdResolver = (
 export interface RequireIdempotencyKeyOptions {
   redis: IdempotencyRedisClient;
   resolveHotelId?: HotelIdResolver;
+  requireAuth?: preHandlerHookHandler;
   ttlSeconds?: number;
 }
 
@@ -164,6 +165,15 @@ export function requireIdempotencyKey(
     request: FastifyRequest,
     reply: FastifyReply,
   ): Promise<undefined | FastifyReply> {
+    if (options.requireAuth !== undefined && request.tenant === undefined) {
+      await options.requireAuth.call(
+        request.server,
+        request,
+        reply,
+        () => undefined,
+      );
+    }
+
     const rawHeader = request.headers["idempotency-key"];
     if (typeof rawHeader !== "string" || rawHeader.trim().length === 0) {
       throw new ValidationError("Missing Idempotency-Key header", {
