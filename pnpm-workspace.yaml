@@ -1,14 +1,5 @@
 packages:
-  # Applications
-  # - apps/mobile: Expo iOS/Android + Exec Web
-  # - apps/desktop: Electron electron-vite Reception PC app
-  # - apps/website: Next.js multi-tenant hotel websites
-  # - apps/cloud-worker: 24/7 Node.js sync engine
+  # 5 Applications: cloud-worker, website, founder-portal, desktop, mobile
   - "apps/*"
-
-  # Shared Internal Packages
-  # - packages/db-types: Shared database models & TypeScript schemas
-  # - packages/shared-ui: Shared UI components
-  # - packages/business-logic: Core domain models, booking logic, and rules
+  # 5 Packages: core, db, channex-client, ui, website-templates
   - "packages/*"
-

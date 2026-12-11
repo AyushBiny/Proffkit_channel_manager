@@ -1,21 +1,19 @@
-import React from 'react';
+import type { Metadata } from "next";
+import type { ReactNode } from "react";
 
-export const metadata = {
-  title: 'Proffkit Hospitality Guest Portal',
-  description: 'Direct multi-tenant hotel reservation engine',
+export const metadata: Metadata = {
+  title: "Proffkit Hotel Direct Website",
+  description: "Multi-tenant hotel website and direct booking engine",
 };
 
 export default function RootLayout({
   children,
-}: {
-  children: React.ReactNode;
-}) {
+}: Readonly<{ children: ReactNode }>): ReactNode {
   return (
     <html lang="en">
-      <body style={{ margin: 0, fontFamily: 'system-ui, sans-serif' }}>
+      <body style={{ margin: 0, fontFamily: "system-ui, sans-serif" }}>
         {children}
       </body>
     </html>
   );
 }
-

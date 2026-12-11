@@ -1,21 +1,22 @@
 {
   "name": "@proffkit/mobile",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Expo iOS/Android + Executive Web application for hotel managers & executives",
-  "main": "expo-router/entry",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "scripts": {
-    "build": "tsc --noEmit",
-    "dev": "expo start",
-    "start": "expo start",
-    "lint": "echo \"Linting @proffkit/mobile\"",
-    "check-types": "tsc --noEmit"
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\""
   },
   "dependencies": {
-    "@proffkit/business-logic": "workspace:*",
-    "@proffkit/db-types": "workspace:*",
-    "@proffkit/shared-ui": "workspace:*",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "@proffkit/core": "workspace:*",
+    "@proffkit/ui": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "~5.7.3",
+    "vitest": "^3.0.0"
   }
 }

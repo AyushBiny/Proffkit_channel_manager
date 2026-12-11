@@ -1,22 +1,12 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "ui": "tui",
-  "globalDependencies": [
-    "**/.env.*local",
-    ".env"
-  ],
-  "globalEnv": [
-    "NODE_ENV"
-  ],
+  "globalDependencies": ["**/.env.*local", ".env"],
+  "globalEnv": ["NODE_ENV", "APP_ENV"],
   "tasks": {
     "build": {
-      "dependsOn": [
-        "^build"
-      ],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        ".env*"
-      ],
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", ".env*"],
       "outputs": [
         ".next/**",
         "!.next/cache/**",
@@ -30,27 +20,18 @@
       "cache": false,
       "persistent": true
     },
-    "lint": {
-      "dependsOn": [
-        "^lint"
-      ]
+    "typecheck": {
+      "dependsOn": ["^build"]
     },
-    "check-types": {
-      "dependsOn": [
-        "^check-types"
-      ]
+    "lint": {
+      "dependsOn": ["^lint"]
     },
     "test": {
-      "dependsOn": [
-        "^build"
-      ],
-      "inputs": [
-        "$TURBO_DEFAULT$"
-      ]
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$"]
     },
     "clean": {
       "cache": false
     }
   }
 }
-

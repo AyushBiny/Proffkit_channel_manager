@@ -1,18 +1,59 @@
 {
   "name": "@proffkit/cloud-worker",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "24/7 Node.js sync engine for OTAs, reception PC sync, and audit log processing",
-  "main": "./src/index.ts",
+  "type": "module",
+  "description": "Proffkit v0.2 backend: Fastify API server, BullMQ worker, and single-instance cron scheduler",
+  "exports": {
+    "./env": {
+      "types": "./dist/env.d.ts",
+      "import": "./dist/env.js"
+    },
+    "./logger": {
+      "types": "./dist/logger.d.ts",
+      "import": "./dist/logger.js"
+    },
+    "./redis-keys": {
+      "types": "./dist/redis-keys.d.ts",
+      "import": "./dist/redis-keys.js"
+    },
+    "./api": {
+      "types": "./dist/api.d.ts",
+      "import": "./dist/api.js"
+    },
+    "./worker": {
+      "types": "./dist/worker.d.ts",
+      "import": "./dist/worker.js"
+    },
+    "./cron": {
+      "types": "./dist/cron.d.ts",
+      "import": "./dist/cron.js"
+    }
+  },
   "scripts": {
-    "build": "tsc --noEmit",
-    "dev": "tsx watch src/index.ts",
-    "lint": "echo \"Linting @proffkit/cloud-worker\"",
-    "check-types": "tsc --noEmit",
-    "start": "node dist/index.js"
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "start:api": "node dist/api.js",
+    "start:worker": "node dist/worker.js",
+    "start:cron": "node dist/cron.js",
+    "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\""
   },
   "dependencies": {
-    "@proffkit/business-logic": "workspace:*",
-    "@proffkit/db-types": "workspace:*"
+    "@proffkit/channex-client": "workspace:*",
+    "@proffkit/core": "workspace:*",
+    "@proffkit/db": "workspace:*",
+    "bullmq": "^5.34.0",
+    "fastify": "^5.2.0",
+    "ioredis": "^5.4.2",
+    "pg": "^8.13.1",
+    "pino": "^9.6.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.7",
+    "@types/pg": "^8.11.10",
+    "typescript": "~5.7.3",
+    "vitest": "^3.0.0"
   }
 }

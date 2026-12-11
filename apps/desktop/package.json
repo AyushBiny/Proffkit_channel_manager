@@ -1,20 +1,24 @@
 {
   "name": "@proffkit/desktop",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Electron (electron-vite) Reception PC desktop application for offline-capable hotel operations",
-  "main": "./dist/main/index.js",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "scripts": {
-    "build": "tsc --noEmit",
-    "dev": "electron-vite dev",
-    "lint": "echo \"Linting @proffkit/desktop\"",
-    "check-types": "tsc --noEmit"
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\""
   },
   "dependencies": {
-    "@proffkit/business-logic": "workspace:*",
-    "@proffkit/db-types": "workspace:*",
-    "@proffkit/shared-ui": "workspace:*",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "@proffkit/core": "workspace:*",
+    "@proffkit/ui": "workspace:*",
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "typescript": "~5.7.3",
+    "vitest": "^3.0.0"
   }
 }

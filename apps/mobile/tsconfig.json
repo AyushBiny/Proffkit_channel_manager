@@ -2,7 +2,7 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "outDir": "./dist",
-    "jsx": "react-jsx"
+    "rootDir": "./src"
   },
-  "include": ["app/**/*", "src/**/*", "metro.config.js"]
+  "include": ["src/**/*.ts"]
 }
