@@ -1,0 +1,75 @@
+#!/bin/sh
+set -eu
+
+# Proffkit pre-commit secret & env guard.
+# Works both as a git pre-commit hook (no args -> checks staged files/content)
+# and when invoked directly with file path arguments in tests.
+
+CHANNEX_KEY_RE='chx_[A-Za-z0-9]+'
+PRIVATE_KEY_RE='BEGIN[[:space:]]+([A-Z0-9]+[[:space:]]+)*PRIVATE[[:space:]]+KEY'
+
+VIOLATIONS=0
+
+check_filename() {
+  filepath="$1"
+  base=$(basename "$filepath")
+  case "$base" in
+    .env|.env.*)
+      printf 'ERROR: Blocked staged env file: %s\n' "$filepath" >&2
+      VIOLATIONS=1
+      ;;
+  esac
+}
+
+check_content_file() {
+  filepath="$1"
+  if [ ! -f "$filepath" ]; then
+    return 0
+  fi
+  if grep -Eq "$CHANNEX_KEY_RE" "$filepath" 2>/dev/null; then
+    printf 'ERROR: Blocked Channex API key pattern in: %s\n' "$filepath" >&2
+    VIOLATIONS=1
+  fi
+  if grep -Eq "$PRIVATE_KEY_RE" "$filepath" 2>/dev/null; then
+    printf 'ERROR: Blocked private key material in: %s\n' "$filepath" >&2
+    VIOLATIONS=1
+  fi
+}
+
+if [ "$#" -gt 0 ]; then
+  for file in "$@"; do
+    check_filename "$file"
+    check_content_file "$file"
+  done
+else
+  if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    exit 0
+  fi
+
+  STAGED_FILES=$(git diff --cached --name-only --diff-filter=ACM)
+  if [ -n "$STAGED_FILES" ]; then
+    OLD_IFS=$IFS
+    IFS='
+'
+    for file in $STAGED_FILES; do
+      [ -n "$file" ] || continue
+      check_filename "$file"
+      if git show ":$file" 2>/dev/null | grep -Eq "$CHANNEX_KEY_RE"; then
+        printf 'ERROR: Blocked staged Channex API key pattern in: %s\n' "$file" >&2
+        VIOLATIONS=1
+      fi
+      if git show ":$file" 2>/dev/null | grep -Eq "$PRIVATE_KEY_RE"; then
+        printf 'ERROR: Blocked staged private key material in: %s\n' "$file" >&2
+        VIOLATIONS=1
+      fi
+    done
+    IFS=$OLD_IFS
+  fi
+fi
+
+if [ "$VIOLATIONS" -ne 0 ]; then
+  printf 'Commit rejected by .githooks/pre-commit security guard.\n' >&2
+  exit 1
+fi
+
+exit 0

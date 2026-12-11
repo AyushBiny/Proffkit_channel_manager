@@ -1,0 +1,5 @@
+packages:
+  # 5 Applications: cloud-worker, website, founder-portal, desktop, mobile
+  - "apps/*"
+  # 5 Packages: core, db, channex-client, ui, website-templates
+  - "packages/*"
