@@ -18,7 +18,7 @@ describe("@proffkit/channex-client config hostname guard", () => {
       defaultGroupId: VALID_GROUP_ID,
     });
     expect(stagingCfg.hostname).toBe("staging.channex.io");
-    expect(stagingCfg.baseUrl).toBe("https://staging.channex.io/api/v1");
+    expect(stagingCfg.baseUrl).toBe("https://staging.channex.io");
 
     const prodCfg = createChannexConfig({
       appEnv: "production",

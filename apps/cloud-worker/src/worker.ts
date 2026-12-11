@@ -1,9 +1,11 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createChannexHttpClient } from "@proffkit/channex-client";
 import { AppError, RateLimitError } from "@proffkit/core";
 import {
   type ConnectionOptions,
   type Job,
+  type Queue,
   UnrecoverableError,
   Worker,
 } from "bullmq";
@@ -11,6 +13,92 @@ import { Redis } from "ioredis";
 import type { Logger } from "pino";
 import { type AppEnvConfig, loadEnv } from "./env.js";
 import { createStandaloneLogger } from "./logger.js";
+import {
+  ARI_SYNC_QUEUE_NAME,
+  type AriAuthHaltedAlertEvent,
+  type AriDeadLetterEvent,
+  type AriOwnerSseAlertEvent,
+  type AriReprovisionRequiredEvent,
+  type AriSyncAnyJobData,
+  type AriSyncDataSource,
+  type AriSyncJobData,
+  type AriSyncJobResult,
+  type ChannexHttpAuditRecord,
+  createAriSyncQueue,
+  createAriSyncWorker,
+} from "./workers/ari-sync.worker.js";
+import {
+  BOOKING_INGEST_QUEUE_NAME,
+  type BookingFeedHttpClient,
+  type BookingIngestJobData,
+  type BookingIngestStore,
+  type BookingIngestWorkerJobResult,
+  createBookingIngestWorker,
+} from "./workers/booking-ingest.worker.js";
+import { RedisChannexStateStore } from "./workers/redis-governor.js";
+
+export {
+  ARI_DEBOUNCE_DELAY_MS,
+  ARI_LOCK_CONTENTION_DELAY_MS,
+  ARI_PRIORITY_DEBOUNCE,
+  ARI_PRIORITY_EXPRESS,
+  ARI_PRIORITY_NIGHTLY,
+  ARI_SYNC_BACKOFF_STRATEGY,
+  ARI_SYNC_DEFAULT_JOB_OPTIONS,
+  ARI_SYNC_MAX_ATTEMPTS,
+  ARI_SYNC_QUEUE_NAME,
+  type AriAuthHaltedAlertEvent,
+  type AriDeadLetterEvent,
+  type AriDirtyBatchJobData,
+  AriDirtyBatchJobDataSchema,
+  type AriDirtyScope,
+  type AriOwnerSseAlertEvent,
+  type AriReprovisionRequiredEvent,
+  type AriSyncAnyJobData,
+  type AriSyncDataSource,
+  type AriSyncDelayQueueLike,
+  type AriSyncJobData,
+  AriSyncJobDataSchema,
+  type AriSyncJobResult,
+  type AriSyncLane,
+  type AriSyncProcessorDeps,
+  type AriSyncRemovableJobLike,
+  type AriSyncValueItem,
+  buildAriDebounceJobId,
+  buildAriNightlyJobId,
+  type ChannexHttpAuditRecord,
+  type CreateAriSyncWorkerOptions,
+  computeAriExponentialBackoffMs,
+  computeRateLimitDelayMs,
+  createAriSyncProcessor,
+  createAriSyncQueue,
+  createAriSyncWorker,
+  type EnqueueAriDirtyBatchInput,
+  type EnqueueAriDirtyBatchResult,
+  enqueueAriDirtyBatch,
+  type StartAriSyncWorkerOptions,
+  startAriSyncWorker,
+  validateSinglePropertyAriJob,
+} from "./workers/ari-sync.worker.js";
+export {
+  assertAllowedBookingFeedPath,
+  BOOKING_FEED_PATH,
+  BOOKING_INGEST_BACKOFF_STRATEGY,
+  BOOKING_INGEST_QUEUE_NAME,
+  buildGlobalBookingFeedPath,
+  createBookingIngestProcessor,
+  createBookingIngestWorker,
+  FORBIDDEN_CHANNEX_FEED_PATHS,
+  ingestBookingRevisionsFeed,
+} from "./workers/booking-ingest.worker.js";
+export {
+  ARI_FIFO_LOCK_RELEASE_LUA,
+  ARI_RATE_LIMIT_LUA,
+  RedisChannexStateStore,
+  type RedisChannexStateStoreOptions,
+  type RedisGovernorClient,
+  resolveCooldownRedisKey,
+} from "./workers/redis-governor.js";
 
 export const CLOUD_WORKER_QUEUE_NAME = "proffkit-cloud-jobs" as const;
 export const PROFFKIT_BACKOFF_STRATEGY = "proffkit-backoff" as const;
@@ -163,8 +251,44 @@ export function createCloudWorker<
   return worker;
 }
 
-export async function startWorker(envInput?: AppEnvConfig): Promise<{
+export interface StartWorkerOptions {
+  readonly channexClient?: BookingFeedHttpClient;
+  readonly pushAri?: (jobData: AriSyncJobData) => Promise<unknown>;
+  readonly ariDataSource?: AriSyncDataSource;
+  readonly bookingIngestStore?: BookingIngestStore;
+  readonly onPoAlert?: (event: AriAuthHaltedAlertEvent) => Promise<void> | void;
+  readonly onReprovisionRequired?: (
+    event: AriReprovisionRequiredEvent,
+  ) => Promise<void> | void;
+  readonly onDeadLetter?: (event: AriDeadLetterEvent) => Promise<void> | void;
+  readonly onHttpAudit?: (
+    record: ChannexHttpAuditRecord,
+  ) => Promise<void> | void;
+  readonly onOwnerSseAlert?: (
+    alert: AriOwnerSseAlertEvent,
+  ) => Promise<void> | void;
+}
+
+const unconfiguredBookingIngestStore: BookingIngestStore = {
+  async withTransaction() {
+    throw new UnrecoverableError(
+      "BookingIngestStore is not configured for standalone channex-booking-ingest worker",
+    );
+  },
+};
+
+export async function startWorker(
+  envInput?: AppEnvConfig,
+  options: StartWorkerOptions = {},
+): Promise<{
   worker: Worker<CloudWorkerJobPayload, unknown>;
+  ariSyncWorker: Worker<AriSyncAnyJobData, AriSyncJobResult>;
+  bookingIngestWorker: Worker<
+    BookingIngestJobData,
+    BookingIngestWorkerJobResult
+  >;
+  ariSyncQueue: Queue<AriSyncAnyJobData, AriSyncJobResult>;
+  channexStateStore: RedisChannexStateStore;
   close: () => Promise<void>;
 }> {
   const env = envInput ?? loadEnv();
@@ -173,27 +297,120 @@ export async function startWorker(envInput?: AppEnvConfig): Promise<{
     level: env.LOG_LEVEL,
   });
 
-  const connection = new Redis(env.REDIS_URL, {
+  const governorConnection = new Redis(env.REDIS_URL, {
     maxRetriesPerRequest: null,
   });
+  const channexStateStore = new RedisChannexStateStore(governorConnection);
+
+  const cloudWorkerConnection = governorConnection.duplicate();
+  const ariWorkerConnection = governorConnection.duplicate();
+  const bookingWorkerConnection = governorConnection.duplicate();
+
+  const ariSyncQueue = createAriSyncQueue(governorConnection);
+  const defaultChannexClient = createChannexHttpClient(env.channex, {
+    stateStore: channexStateStore,
+    routeErrors: true,
+  });
+  const channexClient = options.channexClient ?? defaultChannexClient;
+
+  const pushAri =
+    options.pushAri ??
+    (async (jobData: AriSyncJobData): Promise<unknown> => {
+      const endpoint =
+        jobData.bucket === "avail"
+          ? "/api/v1/availability"
+          : "/api/v1/restrictions";
+      if (options.channexClient !== undefined) {
+        return options.channexClient.post(endpoint, { values: jobData.values });
+      }
+      return defaultChannexClient.post(
+        endpoint,
+        { values: jobData.values },
+        {
+          ariBucket: jobData.bucket,
+          channexPropertyId: jobData.channex_property_id,
+        },
+      );
+    });
 
   const worker = createCloudWorker({
-    connection,
+    connection: cloudWorkerConnection,
     logger,
   });
 
-  await worker.waitUntilReady();
+  const ariSyncWorker = createAriSyncWorker({
+    connection: ariWorkerConnection,
+    queue: ariSyncQueue,
+    stateStore: channexStateStore,
+    channexClient: defaultChannexClient,
+    pushAri,
+    logger,
+    ...(options.ariDataSource !== undefined
+      ? { dataSource: options.ariDataSource }
+      : {}),
+    ...(options.onPoAlert !== undefined
+      ? { onPoAlert: options.onPoAlert }
+      : {}),
+    ...(options.onReprovisionRequired !== undefined
+      ? { onReprovisionRequired: options.onReprovisionRequired }
+      : {}),
+    ...(options.onDeadLetter !== undefined
+      ? { onDeadLetter: options.onDeadLetter }
+      : {}),
+    ...(options.onHttpAudit !== undefined
+      ? { onHttpAudit: options.onHttpAudit }
+      : {}),
+    ...(options.onOwnerSseAlert !== undefined
+      ? { onOwnerSseAlert: options.onOwnerSseAlert }
+      : {}),
+  });
+
+  const bookingIngestWorker = createBookingIngestWorker({
+    connection: bookingWorkerConnection,
+    client: channexClient,
+    store: options.bookingIngestStore ?? unconfiguredBookingIngestStore,
+    logger,
+  });
+
+  await Promise.all([
+    worker.waitUntilReady(),
+    ariSyncWorker.waitUntilReady(),
+    bookingIngestWorker.waitUntilReady(),
+  ]);
+
   logger.info(
-    { queue: CLOUD_WORKER_QUEUE_NAME },
+    {
+      queue: CLOUD_WORKER_QUEUE_NAME,
+      queues: [
+        CLOUD_WORKER_QUEUE_NAME,
+        ARI_SYNC_QUEUE_NAME,
+        BOOKING_INGEST_QUEUE_NAME,
+      ],
+    },
     "Standalone BullMQ worker ready",
   );
 
   const close = async (): Promise<void> => {
-    await worker.close();
-    connection.disconnect();
+    await Promise.all([
+      worker.close(),
+      ariSyncWorker.close(),
+      bookingIngestWorker.close(),
+      ariSyncQueue.close(),
+    ]);
+    cloudWorkerConnection.disconnect();
+    ariWorkerConnection.disconnect();
+    bookingWorkerConnection.disconnect();
+    governorConnection.disconnect();
   };
 
-  return { worker, close };
+  return {
+    worker,
+    ariSyncWorker,
+    bookingIngestWorker,
+    ariSyncQueue,
+    channexStateStore,
+    close,
+  };
 }
 
 function isDirectEntrypoint(): boolean {

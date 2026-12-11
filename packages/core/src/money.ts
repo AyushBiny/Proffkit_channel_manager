@@ -2,7 +2,7 @@ import { ValidationError } from "./errors.js";
 
 /**
  * ISO 4217 3-character uppercase currencies with exact minor-unit decimal places (0, 2, or 3).
- * All monetary amounts are stored as exact BigInt minor units (ZERO floats).
+ * All monetary amounts are stored as exact integer/BigInt minor units (ZERO floats).
  */
 export const CURRENCY_DECIMALS = {
   INR: 2,
@@ -10,15 +10,15 @@ export const CURRENCY_DECIMALS = {
   EUR: 2,
   GBP: 2,
   AED: 2,
+  THB: 2,
   SGD: 2,
   AUD: 2,
   CAD: 2,
-  THB: 2,
   MYR: 2,
-  IDR: 2,
   JPY: 0,
   KRW: 0,
   VND: 0,
+  IDR: 0,
   BHD: 3,
   KWD: 3,
   OMR: 3,
@@ -37,18 +37,37 @@ export interface SerializedMoney {
 
 const DECIMAL_STRING_PATTERN = /^(-?)(\d+)(?:\.(\d+))?$/;
 
-export function getCurrencyDecimals(currency: CurrencyCode): 0 | 2 | 3 {
-  return CURRENCY_DECIMALS[currency];
+function toIntegerBigInt(
+  value: bigint | number,
+  fieldName: string,
+  allowNegative: boolean,
+): bigint {
+  let asBigInt: bigint;
+
+  if (typeof value === "bigint") {
+    asBigInt = value;
+  } else {
+    if (!Number.isSafeInteger(value)) {
+      throw new ValidationError("Monetary amount must be an exact integer", {
+        [fieldName]: ["Floats and unsafe numbers are forbidden for money"],
+      });
+    }
+    asBigInt = BigInt(value);
+  }
+
+  if (!allowNegative && asBigInt < 0n) {
+    throw new ValidationError("Monetary amount cannot be negative", {
+      [fieldName]: ["Amount must be >= 0"],
+    });
+  }
+
+  return asBigInt;
 }
 
-/**
- * Converts exact BigInt minor units into a Channex/JSON-safe decimal string without floats.
- */
-export function formatChannexDecimal(
-  minorUnits: MinorUnits,
-  currency: CurrencyCode,
+function formatBigIntMinorUnits(
+  minorUnits: bigint,
+  decimals: 0 | 2 | 3,
 ): string {
-  const decimals = CURRENCY_DECIMALS[currency];
   const isNegative = minorUnits < 0n;
   const absUnits = isNegative ? -minorUnits : minorUnits;
   const sign = isNegative ? "-" : "";
@@ -66,6 +85,30 @@ export function formatChannexDecimal(
   return `${sign}${wholePart.toString()}.${fractionalPart}`;
 }
 
+export function getCurrencyDecimals(currency: CurrencyCode): 0 | 2 | 3 {
+  const decimals = CURRENCY_DECIMALS[currency];
+  if (decimals === undefined) {
+    throw new ValidationError("Unsupported currency code", {
+      currency: [`Currency "${String(currency)}" is not supported`],
+    });
+  }
+  return decimals;
+}
+
+/**
+ * Converts exact non-negative minor units (`bigint` or safe integer `number`)
+ * into a Channex/JSON-safe decimal string without floating-point arithmetic.
+ * Throws 422 `ValidationError` on floats or negative amounts.
+ */
+export function formatChannexDecimal(
+  minorUnits: bigint | number,
+  currencyCode: CurrencyCode,
+): string {
+  const decimals = getCurrencyDecimals(currencyCode);
+  const exactUnits = toIntegerBigInt(minorUnits, "minorUnits", false);
+  return formatBigIntMinorUnits(exactUnits, decimals);
+}
+
 export const formatMinorUnitsToDecimalString = formatChannexDecimal;
 
 /**
@@ -75,6 +118,7 @@ export function parseDecimalStringToMinorUnits(
   decimalString: string,
   currency: CurrencyCode,
 ): MinorUnits {
+  const decimals = getCurrencyDecimals(currency);
   const trimmed = decimalString.trim();
   const match = DECIMAL_STRING_PATTERN.exec(trimmed);
   if (match === null) {
@@ -86,7 +130,6 @@ export function parseDecimalStringToMinorUnits(
   const signStr = match[1] ?? "";
   const wholeStr = match[2] ?? "0";
   const fracStr = match[3] ?? "";
-  const decimals = CURRENCY_DECIMALS[currency];
 
   if (fracStr.length > decimals) {
     throw new ValidationError("Excessive decimal precision for currency", {
@@ -108,8 +151,9 @@ export function serializeMoney(
   minorUnits: MinorUnits,
   currency: CurrencyCode,
 ): SerializedMoney {
+  const decimals = getCurrencyDecimals(currency);
   return {
-    amount: formatChannexDecimal(minorUnits, currency),
+    amount: formatBigIntMinorUnits(minorUnits, decimals),
     minorUnits: minorUnits.toString(),
     currency,
   };
@@ -122,37 +166,43 @@ const INDIA_HIGH_SLAB_THRESHOLD_PAISE = 750_000n; // INR 7,500.00
  * Rooms up to INR 7,500/night -> 12%, above INR 7,500/night -> 18%.
  */
 export function getIndiaHotelGstRatePercent(
-  nightlyTariffPaise: MinorUnits,
+  nightlyTariffPaise: bigint | number,
 ): 12 | 18 {
-  if (nightlyTariffPaise < 0n) {
-    throw new ValidationError("Tariff amount cannot be negative", {
-      nightlyTariffPaise: ["Amount in paise must be >= 0"],
-    });
-  }
+  const tariffBigInt = toIntegerBigInt(
+    nightlyTariffPaise,
+    "nightlyTariffPaise",
+    false,
+  );
 
-  return nightlyTariffPaise > INDIA_HIGH_SLAB_THRESHOLD_PAISE ? 18 : 12;
+  return tariffBigInt > INDIA_HIGH_SLAB_THRESHOLD_PAISE ? 18 : 12;
 }
 
 /**
- * Calculates Indian GST in exact paise (BigInt, zero floats, half-up integer rounding).
+ * Calculates Indian GST in exact paise (zero floats, half-up integer rounding).
+ * Accepts either `bigint` (returns `bigint`) or safe integer `number` (returns `number`).
  * If `ratePercent` is omitted, applies the India hotel room tariff slab (12% <= INR 7,500; 18% > INR 7,500).
  */
 export function calculateGstPaise(
-  baseAmountPaise: MinorUnits,
+  baseAmountPaise: bigint,
   ratePercent?: number,
-): MinorUnits {
-  if (baseAmountPaise < 0n) {
-    throw new ValidationError("Taxable amount cannot be negative", {
-      baseAmountPaise: ["Amount in paise must be >= 0"],
-    });
-  }
+): bigint;
+export function calculateGstPaise(
+  baseAmountPaise: number,
+  ratePercent?: number,
+): number;
+export function calculateGstPaise(
+  baseAmountPaise: bigint | number,
+  ratePercent?: number,
+): bigint | number {
+  const isNumberInput = typeof baseAmountPaise === "number";
+  const baseBigInt = toIntegerBigInt(baseAmountPaise, "baseAmountPaise", false);
 
   let effectiveRate: number;
   if (ratePercent === undefined) {
-    if (baseAmountPaise === 0n) {
-      return 0n;
+    if (baseBigInt === 0n) {
+      return isNumberInput ? 0 : 0n;
     }
-    effectiveRate = getIndiaHotelGstRatePercent(baseAmountPaise);
+    effectiveRate = getIndiaHotelGstRatePercent(baseBigInt);
   } else {
     if (
       !Number.isInteger(ratePercent) ||
@@ -166,7 +216,18 @@ export function calculateGstPaise(
     effectiveRate = ratePercent;
   }
 
-  return (baseAmountPaise * BigInt(effectiveRate) + 50n) / 100n;
+  const gstBigInt = (baseBigInt * BigInt(effectiveRate) + 50n) / 100n;
+  if (isNumberInput) {
+    const gstNumber = Number(gstBigInt);
+    if (!Number.isSafeInteger(gstNumber)) {
+      throw new ValidationError("Calculated GST exceeds safe integer range", {
+        baseAmountPaise: ["Use bigint minor units for very large amounts"],
+      });
+    }
+    return gstNumber;
+  }
+
+  return gstBigInt;
 }
 
 function groupIndianDigits(digits: string): string {
@@ -180,12 +241,13 @@ function groupIndianDigits(digits: string): string {
 }
 
 /**
- * Formats exact paise (BigInt) into Indian Rupee display format (e.g. `₹1,23,456.78`)
- * without floating-point arithmetic or platform ICU dependencies.
+ * Formats exact paise (`bigint` or safe integer `number`) into Indian Rupee display format
+ * (e.g. `₹1,23,456.78`) without floating-point arithmetic or platform ICU dependencies.
  */
-export function formatInr(paise: MinorUnits): string {
-  const isNegative = paise < 0n;
-  const absPaise = isNegative ? -paise : paise;
+export function formatInr(amountPaise: bigint | number): string {
+  const exactPaise = toIntegerBigInt(amountPaise, "amountPaise", true);
+  const isNegative = exactPaise < 0n;
+  const absPaise = isNegative ? -exactPaise : exactPaise;
   const rupees = absPaise / 100n;
   const remPaise = (absPaise % 100n).toString().padStart(2, "0");
   const formattedRupees = groupIndianDigits(rupees.toString());

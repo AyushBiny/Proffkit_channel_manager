@@ -3,6 +3,8 @@ import { parseEnv } from "../../apps/cloud-worker/dist/env.js";
 
 const VALID_UUID = "11111111-2222-4333-8444-555555555555";
 const VALID_JWT_SECRET = "a".repeat(32);
+const VALID_ENCRYPTION_MASTER_KEY = "0123456789abcdef".repeat(4);
+const VALID_CHANNEX_WEBHOOK_SECRET = "channex_webhook_secret_test_1234";
 
 function makeBaseEnv(
   overrides: Record<string, string | undefined> = {},
@@ -14,9 +16,11 @@ function makeBaseEnv(
       "postgresql://proffkit:proffkit_dev_password@127.0.0.1:5432/proffkit",
     REDIS_URL: "redis://127.0.0.1:6379",
     JWT_SECRET: VALID_JWT_SECRET,
+    ENCRYPTION_MASTER_KEY: VALID_ENCRYPTION_MASTER_KEY,
     CHANNEX_BASE_URL: "https://staging.channex.io",
     CHANNEX_API_KEY: "test_channex_api_key_placeholder",
     PROFFKIT_DEFAULT_CHANNEX_GROUP_ID: VALID_UUID,
+    CHANNEX_WEBHOOK_SECRET: VALID_CHANNEX_WEBHOOK_SECRET,
     ...overrides,
   };
 }

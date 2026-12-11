@@ -28,6 +28,34 @@
     "./cron": {
       "types": "./dist/cron.d.ts",
       "import": "./dist/cron.js"
+    },
+    "./services/channex-provision": {
+      "types": "./dist/services/channex-provision.service.d.ts",
+      "import": "./dist/services/channex-provision.service.js"
+    },
+    "./api/provision.route": {
+      "types": "./dist/api/provision.route.d.ts",
+      "import": "./dist/api/provision.route.js"
+    },
+    "./billing/channex-cutoff": {
+      "types": "./dist/billing/channex-cutoff.d.ts",
+      "import": "./dist/billing/channex-cutoff.js"
+    },
+    "./billing/suspend-hotel": {
+      "types": "./dist/billing/suspend-hotel.d.ts",
+      "import": "./dist/billing/suspend-hotel.js"
+    },
+    "./workers/redis-governor": {
+      "types": "./dist/workers/redis-governor.d.ts",
+      "import": "./dist/workers/redis-governor.js"
+    },
+    "./workers/ari-sync.worker": {
+      "types": "./dist/workers/ari-sync.worker.d.ts",
+      "import": "./dist/workers/ari-sync.worker.js"
+    },
+    "./workers/booking-ingest.worker": {
+      "types": "./dist/workers/booking-ingest.worker.d.ts",
+      "import": "./dist/workers/booking-ingest.worker.js"
     }
   },
   "scripts": {

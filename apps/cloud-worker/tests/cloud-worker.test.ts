@@ -36,9 +36,11 @@ function makeBaseEnv(
     DATABASE_URL: "postgresql://proffkit:proffkit@127.0.0.1:5432/proffkit",
     REDIS_URL: "redis://127.0.0.1:6379",
     JWT_SECRET: "a".repeat(32),
+    ENCRYPTION_MASTER_KEY: "0123456789abcdef".repeat(4),
     CHANNEX_BASE_URL: "https://staging.channex.io",
     CHANNEX_API_KEY: "test_channex_api_key_placeholder",
     PROFFKIT_DEFAULT_CHANNEX_GROUP_ID: VALID_UUID,
+    CHANNEX_WEBHOOK_SECRET: "channex_webhook_secret_test_1234",
     ...overrides,
   };
 }
@@ -104,7 +106,19 @@ describe("redis-keys naming law", () => {
     expect(redisKeys.channexRateProperty("restr", "prop-1")).toBe(
       "chx:rate:restr:prop-1",
     );
+    expect(redisKeys.channexRateRoute("avail")).toBe("chx:rate:route:avail");
+    expect(redisKeys.channexRateRoute("restr")).toBe("chx:rate:route:restr");
+    expect(redisKeys.channexRateGlobalMin()).toBe("chx:rate:global:min");
+    expect(redisKeys.channexAriLock("avail", "prop-1")).toBe(
+      "chx:lock:ari:avail:prop-1",
+    );
+    expect(redisKeys.channexAriLock("restr", "prop-1")).toBe(
+      "chx:lock:ari:restr:prop-1",
+    );
     expect(redisKeys.cronLock("night_audit")).toBe("cron:lock:night_audit");
+    expect(redisKeys.cronLock("nightly_full_sync")).toBe(
+      "cron:lock:nightly_full_sync",
+    );
   });
 });
 
@@ -118,6 +132,12 @@ describe("env.ts Boot Guard Matrix", () => {
 
   it("crashes on invalid secrets, missing keys, non-UUID group ID, and mismatched or spoofed Channex hosts", () => {
     expect(() => parseEnv(makeBaseEnv({ JWT_SECRET: "short" }))).toThrow();
+    expect(() =>
+      parseEnv(makeBaseEnv({ ENCRYPTION_MASTER_KEY: "not-64-hex" })),
+    ).toThrow();
+    expect(() =>
+      parseEnv(makeBaseEnv({ CHANNEX_WEBHOOK_SECRET: "short" })),
+    ).toThrow();
     expect(() =>
       parseEnv(makeBaseEnv({ CHANNEX_API_KEY: undefined })),
     ).toThrow();

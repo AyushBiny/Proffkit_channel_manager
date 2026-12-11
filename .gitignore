@@ -12,6 +12,7 @@ out/
 build/
 .expo/
 *.tsbuildinfo
+next-env.d.ts
 
 # Environment & secrets
 .env*
